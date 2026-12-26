@@ -1,0 +1,2 @@
+# The local embedding model. Kept apart because it pulls in torch.
+sentence-transformers>=3,<6
