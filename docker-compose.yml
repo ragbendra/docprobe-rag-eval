@@ -1,0 +1,33 @@
+# No login exists, so both ports are bound to this machine only.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+      args:
+        EMBEDDINGS: ${EMBEDDINGS:-0}
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATA_DIR: /srv/data
+      SEED_DEMO: ${SEED_DEMO:-true}
+    volumes:
+      - data:/srv/data
+      - ./eval/results:/srv/eval/results
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 5s
+      retries: 20
+  ui:
+    build: ./ui
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  data:

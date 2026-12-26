@@ -1,0 +1,15 @@
+FROM python:3.12-slim
+WORKDIR /srv
+# Set to 1 to add the local sentence-transformers model (pulls in CPU torch).
+ARG EMBEDDINGS=0
+COPY requirements.txt requirements-embed.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+RUN if [ "$EMBEDDINGS" = "1" ]; then \
+      pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu && \
+      pip install --no-cache-dir -r requirements-embed.txt; \
+    fi
+COPY app app
+COPY eval eval
+COPY docs docs
+EXPOSE 8000
+CMD ["uvicorn", "app.api.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
