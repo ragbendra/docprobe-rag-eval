@@ -1,0 +1,91 @@
+// Copied from the Stitch screens' inline Tailwind config; only the font family name differs
+// because the fonts are bundled instead of loaded from Google.
+import forms from '@tailwindcss/forms';
+import containerQueries from '@tailwindcss/container-queries';
+
+export default {
+  content: ['./index.html', './src/**/*.{js,jsx}'],
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ground': '#E6E7E3',
+        'on-ground': '#14213D',
+        'surface': '#FFFFFF',
+        'on-surface': '#14213D',
+        'surface-container': '#F0F1ED',
+        'on-surface-container': '#14213D',
+        'surface-dim': '#D6D7D2',
+        'on-surface-dim': '#14213D',
+        'ink': '#14213D',
+        'on-ink': '#FFFFFF',
+        'ink-muted': '#3A4664',
+        'outline': '#14213D',
+        'outline-subtle': '#AAACA8',
+        'safety-yellow': '#FFC800',
+        'on-safety-yellow': '#14213D',
+        'safety-yellow-tint': '#FFEFD0',
+        'on-safety-yellow-tint': '#14213D',
+        'failure-red': '#E5383B',
+        'on-failure-red': '#000000',
+        'failure-tint': '#FFEDEA',
+        'on-failure-tint': '#93000A',
+        'pass-green': '#1B998B',
+        'on-pass-green': '#14213D',
+        'pass-tint': '#E3F5F2',
+        'on-pass-tint': '#0C544B',
+      },
+      borderRadius: {
+        'sm': '2px',
+        'DEFAULT': '2px',
+        'md': '2px',
+        'lg': '2px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Anybody Variable"', '"Anybody"', 'sans-serif'],
+        'headline': ['"Anybody Variable"', '"Anybody"', 'sans-serif'],
+        'title': ['"Anybody Variable"', '"Anybody"', 'sans-serif'],
+        'body': ['"Atkinson Hyperlegible"', 'sans-serif'],
+        'label': ['"Atkinson Hyperlegible"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'display-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '800' }],
+        'headline-lg': ['26px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '700' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '700' }],
+        'mono-lg': ['20px', { lineHeight: '26px', fontWeight: '700' }],
+        'mono-md': ['13px', { lineHeight: '18px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'snap': '80ms',
+        'panel-enter': '160ms',
+      },
+      transitionDelay: {
+        'snap': '0ms',
+        'panel-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'snap': 'linear',
+        'panel-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+  plugins: [forms, containerQueries],
+};
