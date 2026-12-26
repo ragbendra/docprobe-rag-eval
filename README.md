@@ -18,6 +18,7 @@ DocProbe has two parts:
 - [How it works](#how-it-works)
 - [Tech stack](#tech-stack)
 - [Setup](#setup)
+- [Deploy a public demo](#deploy-a-public-demo)
 - [Configuration](#configuration)
 - [Using the app](#using-the-app)
 - [Command line tools](#command-line-tools)
@@ -45,7 +46,7 @@ Asking a few questions by hand rarely finds these problems, and does not show wh
 | Upload, search, cited answers, agent, API | Built |
 | Test case generation, runner, judge, comparison | Built |
 | Web UI (six screens) | Built |
-| Automated tests | 28 tests, no real model needed |
+| Automated tests | 32 tests, no real model needed |
 | Answer quality with a real model | **Not measured yet** (needs an API key) |
 | Local embedding model (sentence-transformers) | Code written, never run |
 | Docker | Config is valid; images never built or started |
@@ -177,6 +178,27 @@ cd ui && npm run dev
 pytest
 ```
 
+## Deploy a public demo
+The root `Dockerfile` puts the UI and API in one container, and `render.yaml` describes a free Render service.
+
+1. Push the repo to GitHub.
+2. In the Render dashboard choose **New > Blueprint** and pick the repository.
+3. Wait for the build, then open the service URL.
+
+**Demo mode** (`DEMO_MODE=true`, on by default in this image) lets visitors browse the results and ask questions. Uploads, deletes, case changes, test runs and verdict changes are refused. Questions and summaries are limited to 10 a minute per visitor and 200 a day in total. These counts reset when the server restarts, and a free service restarts after sleeping.
+
+**Sample runs** come from `demo/sample.json`. The ones included were made with the offline stand-in. To publish your own results, do a run locally and then:
+
+```bash
+python scripts/demo_snapshot.py
+git add demo/sample.json
+git commit -m "chore: update demo sample runs"
+```
+
+To answer with a real model, set `LLM_MODE`, `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` in Render's environment settings. Use a key with no billing attached. Keep `EMBEDDER=hash`, because the free service has too little memory for the local embedding model.
+
+A free service sleeps after 15 minutes without visitors, so the first page load can take about a minute.
+
 ## Configuration
 Settings live in `.env`. Never commit that file.
 
@@ -195,6 +217,8 @@ Settings live in `.env`. Never commit that file.
 | `CHUNK_SIZE`, `CHUNK_OVERLAP` | `800`, `120` | Chunk size in characters |
 | `DATA_DIR` | `data` | Where the database and index are kept |
 | `SEED_DEMO` | `true` in the example file | Load the sample documents |
+| `DEMO_MODE` | `false` | Read-only public demo |
+| `DEMO_PER_MINUTE`, `DEMO_PER_DAY` | `10`, `200` | Demo limits |
 
 ## Using the app
 1. **Chat:** upload your files, or use the samples. Ask a question and open the citations.
@@ -364,7 +388,7 @@ tests/        pytest tests
 docs/         sample documents (public-domain Python PEPs)
 scripts/      helpers to rebuild cases, documents and icons
 assets/       screenshots
-prd.md        product requirements
+demo/         sample runs for the public demo
 ```
 
 ## Design choices
@@ -376,7 +400,7 @@ prd.md        product requirements
 - **SQLite and one process** are enough for one local user.
 
 ## Limitations
-- There is no login. Run it only on your own machine: anyone who can reach the port can upload files, start tests and use your API quota. A web page open in your browser could also send an upload to it.
+- There is no login. Outside demo mode, run it only on your own machine: anyone who can reach the port can upload files, start tests and use your API quota. A web page open in your browser could also send an upload to it.
 - Scanned PDFs are rejected, because there is no OCR.
 - The offline stand-in cannot judge the injection, false premise, contradiction, Hindi or answer-variation stress tests.
 - The 40 cases were written by an AI coding tool. Check them by hand before trusting a score.
