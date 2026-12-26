@@ -46,7 +46,7 @@ Asking a few questions by hand rarely finds these problems, and does not show wh
 | Upload, search, cited answers, agent, API | Built |
 | Test case generation, runner, judge, comparison | Built |
 | Web UI (six screens) | Built |
-| Automated tests | 32 tests, no real model needed |
+| Automated tests | 36 tests, no real model needed |
 | Answer quality with a real model | **Not measured yet** (needs an API key) |
 | Local embedding model (sentence-transformers) | Code written, never run |
 | Docker | Config is valid; images never built or started |
@@ -185,7 +185,7 @@ The root `Dockerfile` puts the UI and API in one container, and `render.yaml` de
 2. In the Render dashboard choose **New > Blueprint** and pick the repository.
 3. Wait for the build, then open the service URL.
 
-**Demo mode** (`DEMO_MODE=true`, on by default in this image) lets visitors browse the results and ask questions. Uploads, deletes, case changes, test runs and verdict changes are refused. Questions and summaries are limited to 10 a minute per visitor and 200 a day in total. These counts reset when the server restarts, and a free service restarts after sleeping.
+**Demo mode** (`DEMO_MODE=true`, on by default in this image) lets visitors browse the results and ask questions. Changes to the sample documents, case changes, test runs and verdict changes are refused. Questions and summaries are limited to 10 a minute per visitor and 200 a day in total. These counts reset when the server restarts, and a free service restarts after sleeping.
 
 **Sample runs** come from `demo/sample.json`. The ones included were made with the offline stand-in. To publish your own results, do a run locally and then:
 
@@ -196,6 +196,10 @@ git commit -m "chore: update demo sample runs"
 ```
 
 To answer with a real model, set `LLM_MODE`, `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` in Render's environment settings. Use a key with no billing attached. Keep `EMBEDDER=hash`, because the free service has too little memory for the local embedding model.
+
+**Try your own file:** on the Chat page a visitor can upload one PDF, DOCX or TXT file (up to 1 MB and 30 pages) and ask 15 questions about it. The file is held in memory only, is visible to that browser tab only, and is deleted after 30 idle minutes, on a server restart, or when the visitor deletes it. The server holds at most 20 such files and drops the least recently used one. Uploads are limited to 3 a minute per visitor. With a real model, the file's text is sent to the model provider.
+
+**When something fails**, the app says what happened and what to do: an unreachable or waking server, an unknown page, a screen that cannot be drawn, or a request that fails.
 
 A free service sleeps after 15 minutes without visitors, so the first page load can take about a minute.
 
@@ -282,6 +286,8 @@ Interactive docs are at http://localhost:8000/docs while the server runs.
 | DELETE | `/documents/{id}` | Remove a file |
 | POST | `/documents/{id}/summary` | Summarize a file |
 | POST | `/ask` | Ask a question |
+| POST, GET, DELETE | `/private` | Upload, check or delete a private file (`X-Session` header) |
+| POST | `/private/ask` | Ask about the private file |
 | POST | `/feedback` | Rate an answer |
 | GET | `/traces/{id}` | Steps taken for one answer |
 | GET | `/health` | Health check |
@@ -402,6 +408,8 @@ demo/         sample runs for the public demo
 ## Limitations
 - There is no login. Outside demo mode, run it only on your own machine: anyone who can reach the port can upload files, start tests and use your API quota. A web page open in your browser could also send an upload to it.
 - Scanned PDFs are rejected, because there is no OCR.
+- A private file in the demo is lost when the server restarts or sleeps. It is for trying the bot, not for storage.
+- With the offline stand-in, answers about your own file depend on matching words and are often weak.
 - The offline stand-in cannot judge the injection, false premise, contradiction, Hindi or answer-variation stress tests.
 - The 40 cases were written by an AI coding tool. Check them by hand before trusting a score.
 - How often the judge agrees with a person has not been measured.
