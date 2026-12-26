@@ -14,7 +14,7 @@ from pathlib import Path
 from app.db.database import Database
 
 SNAPSHOT = Path(__file__).resolve().parents[1] / "demo" / "sample.json"
-ALLOWED_POSTS = re.compile(r"^/(ask|feedback|documents/[^/]+/summary)$")
+ALLOWED_POSTS = re.compile(r"^/(ask|private/ask|feedback|documents/[^/]+/summary)$")
 READ_ONLY = "This is a read-only demo. Run DocProbe yourself to upload files, change cases or start tests."
 TABLES = ("eval_runs", "results", "overrides", "runs", "steps")  # parents before children
 

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, num, useApi } from '../api.js';
 import { Dialog, Icon, Logo, Notice, PRIMARY, SECONDARY } from '../components.jsx';
 import { popIn, usePageMotion } from '../motion.js';
@@ -14,7 +14,24 @@ export default function Chat({ config, onDocuments }) {
   const [problem, setProblem] = useState(null);
   const [summary, setSummary] = useState(null);
   const scope = usePageMotion(!!docs.data);
+  // in the public demo an upload is private: kept for this tab only, never added to the shared documents
+  const demo = !!config?.demo;
+  const [mine, setMine] = useState(null);
+  const own = demo && mine;
   const name = config ? `docprobe-bot · ${config.retrieval} · ${config.prompt}` : 'docprobe-bot';
+
+  const session = () => { try { return sessionStorage.getItem('docprobe-session') || ''; } catch { return mine?.session || ''; } };
+  const remember = (token) => { try { token ? sessionStorage.setItem('docprobe-session', token) : sessionStorage.removeItem('docprobe-session'); } catch { /* storage blocked */ } };
+  const forget = () => { remember(''); setMine(null); setMessages([]); };
+
+  useEffect(() => {
+    const token = session();
+    if (token) api('/private', { headers: { 'X-Session': token } }).then((info) => setMine({ ...info, session: token })).catch(() => remember(''));
+  }, []);
+
+  async function removeMine() {
+    try { await api('/private', { method: 'DELETE', headers: { 'X-Session': mine.session } }); forget(); } catch (err) { setProblem(err.message); }
+  }
 
   async function upload(e) {
     const chosen = e.target.files[0];
@@ -24,7 +41,18 @@ export default function Chat({ config, onDocuments }) {
     form.append('file', chosen);
     setProblem(null);
     setBusy(true);
-    try { await api('/documents', { method: 'POST', form }); docs.reload(); onDocuments(); } catch (err) { setProblem(err.message); }
+    try {
+      if (demo) {
+        const info = await api('/private', { method: 'POST', form, headers: { 'X-Session': mine?.session || session() } });
+        remember(info.session);
+        setMine(info);
+        setMessages([]);
+      } else {
+        await api('/documents', { method: 'POST', form });
+        docs.reload();
+        onDocuments();
+      }
+    } catch (err) { setProblem(err.message); }
     setBusy(false);
   }
 
@@ -37,9 +65,13 @@ export default function Chat({ config, onDocuments }) {
     setBusy(true);
     setMessages((m) => [...m, { question: text }]);
     try {
-      const reply = await api('/ask', { method: 'POST', json: { question: text } });
+      const reply = own
+        ? await api('/private/ask', { method: 'POST', json: { question: text }, headers: { 'X-Session': mine.session } })
+        : await api('/ask', { method: 'POST', json: { question: text } });
+      if (own) setMine((m) => m && { ...m, questions_left: reply.questions_left });
       setMessages((m) => m.map((x, i) => (i === m.length - 1 ? { ...x, reply } : x)));
     } catch (err) {
+      if (own && err.status === 410) { forget(); setProblem(err.message); }
       setMessages((m) => m.map((x, i) => (i === m.length - 1 ? { ...x, error: err.message } : x)));
     }
     setBusy(false);
@@ -69,16 +101,29 @@ export default function Chat({ config, onDocuments }) {
         </div>
         <div className="flex flex-wrap sm:flex-nowrap sm:shrink-0 items-center gap-gutter-sm">
           <input ref={file} type="file" accept=".pdf,.docx,.txt" onChange={upload} className="hidden" />
-          <button type="button" onClick={() => file.current.click()} disabled={busy} className={TOP}><Icon name="upload_file" className="text-[18px]" /><span>Upload documents</span></button>
-          <button type="button" onClick={() => setSummary({ choose: true })} disabled={!docs.data?.length} className={TOP}><Icon name="summarize" className="text-[18px]" /><span>Request summary</span></button>
+          <button type="button" onClick={() => file.current.click()} disabled={busy} className={TOP}><Icon name="upload_file" className="text-[18px]" /><span>{demo ? 'Try your own file' : 'Upload documents'}</span></button>
+          <button type="button" onClick={() => setSummary({ choose: true })} disabled={!docs.data?.length || !!own} className={TOP}><Icon name="summarize" className="text-[18px]" /><span>Request summary</span></button>
         </div>
       </header>
       <Notice onClose={() => setProblem(null)}>{problem || docs.error}</Notice>
       <section className="flex flex-wrap items-center gap-gutter-sm">
-        <span className="font-label text-label-sm text-ink-muted">Indexed context:</span>
-        {docs.data?.map((d) => <span data-enter key={d.id} className="font-mono text-mono-sm bg-surface border border-ink px-gutter-sm py-gutter-xs rounded">{d.filename}</span>)}
-        {docs.data && !docs.data.length && <span className="text-body-md text-ink-muted">No documents. Upload one to begin.</span>}
+        <span className="font-label text-label-sm text-ink-muted">{own ? 'Your private file:' : 'Indexed context:'}</span>
+        {own && (
+          <>
+            <span className="font-mono text-mono-sm bg-safety-yellow-tint border border-ink px-gutter-sm py-gutter-xs rounded break-all">{mine.filename}</span>
+            <span className="font-mono text-mono-sm text-ink-muted">{mine.questions_left} questions left</span>
+            <button type="button" onClick={removeMine} className="font-label text-label-sm text-ink underline">Delete and use sample documents</button>
+          </>
+        )}
+        {!own && docs.data?.map((d) => <span data-enter key={d.id} className="font-mono text-mono-sm bg-surface border border-ink px-gutter-sm py-gutter-xs rounded">{d.filename}</span>)}
+        {!own && docs.data && !docs.data.length && <span className="text-body-md text-ink-muted">No documents. Upload one to begin.</span>}
       </section>
+      {demo && (
+        <p className="text-body-md text-ink-muted -mt-2">
+          Your file (PDF, DOCX or TXT, up to 1 MB and 30 pages) is private to this tab, kept in memory only, and deleted after 30 idle minutes or a server restart.
+          {config.offline ? ' This demo matches words and does not understand meaning, so use words that appear in your file.' : ' Its text is sent to a third-party AI model to answer, so do not upload anything confidential.'}
+        </p>
+      )}
       <section data-enter className="bg-surface border-2 border-ink rounded p-gutter-lg flex flex-col gap-gutter-lg">
         {!messages.length && <p className="text-body-md text-ink-muted">No probes sent yet. Ask a question about the indexed documents.</p>}
         {messages.map((m, i) => (
@@ -94,7 +139,7 @@ export default function Chat({ config, onDocuments }) {
                 <div className="flex flex-wrap items-center gap-gutter-sm">
                   <span className="font-mono text-mono-sm bg-ink text-on-ink px-gutter-xs rounded">{name}</span>
                   <span className="font-mono text-mono-sm text-ink-muted">{num(m.reply.latency_ms)} ms · {m.reply.citations.length} {m.reply.citations.length === 1 ? 'citation' : 'citations'}</span>
-                  {[[1, 'thumb_up', 'Good answer'], [-1, 'thumb_down', 'Bad answer']].map(([v, icon, label]) => (
+                  {m.reply.trace_id && [[1, 'thumb_up', 'Good answer'], [-1, 'thumb_down', 'Bad answer']].map(([v, icon, label]) => (
                     <button key={v} type="button" aria-label={label} aria-pressed={m.rating === v} onClick={() => rate(i, v)}
                       className={`inline-flex p-gutter-xs border border-ink rounded ${m.rating === v ? 'bg-safety-yellow' : 'bg-surface'}`}><Icon name={icon} className="text-[16px]" /></button>
                   ))}

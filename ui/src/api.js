@@ -1,20 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export async function api(path, { method = 'GET', json, form } = {}) {
+function fail(message, status) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+export async function api(path, { method = 'GET', json, form, headers } = {}) {
   let response;
   try {
     response = await fetch('/api' + path, {
       method,
-      headers: json ? { 'Content-Type': 'application/json' } : undefined,
+      headers: { ...(json ? { 'Content-Type': 'application/json' } : {}), ...headers },
       body: json ? JSON.stringify(json) : form,
     });
   } catch {
-    throw new Error('Could not reach the DocProbe API. Check that it is running.');
+    throw fail('Could not reach the DocProbe server. Check your connection and try again.', 0);
   }
   if (response.status === 204) return null;
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(typeof data?.detail === 'string' ? data.detail : `Request failed with HTTP ${response.status}.`);
+    throw fail(typeof data?.detail === 'string' ? data.detail : `Request failed with HTTP ${response.status}.`, response.status);
   }
   return data;
 }
@@ -39,7 +45,7 @@ export function useApi(path, every) {
         const wait = poll.current?.(data);
         if (wait) timer = setTimeout(load, wait);
       } catch (error) {
-        if (alive) setState((s) => ({ data: s.data, error: error.message, loading: false }));
+        if (alive) setState((s) => ({ data: s.data, error: error.message, status: error.status, loading: false }));
       }
     };
     load();

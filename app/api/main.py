@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+import logging
+import uuid
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -14,6 +16,7 @@ from app.demo import ALLOWED_POSTS, READ_ONLY, RateLimiter, load_snapshot
 from app.ingest.parse import IngestError
 from app.ingest.service import DuplicateError
 from app.llm.client import LLMError
+from app.private import MAX_BYTES, PrivateDocuments
 from app.services import Services
 from app.tester.cases import ROOT, load_dataset
 
@@ -53,6 +56,9 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
         s = app.state.services.s
         app.state.limiter = RateLimiter(s.demo_per_minute, s.demo_per_day)
         app.state.summaries = {}
+        services_ = app.state.services
+        app.state.private = PrivateDocuments(s, services_.store.embedder, services_.llm)
+        app.state.uploads = RateLimiter(3, 100)
         if s.seed_demo:
             seed(app.state.services)
         yield
@@ -61,22 +67,40 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
 
     app.include_router(tester_router)
 
+    def visitor_of(request: Request) -> str:
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        return forwarded or (request.client.host if request.client else "unknown")
+
+    @app.exception_handler(Exception)
+    async def unexpected(_, exc):
+        ref = uuid.uuid4().hex[:8]
+        logging.getLogger("docprobe").error("unexpected error %s", ref, exc_info=exc)
+        return JSONResponse({"detail": f"Something went wrong on the server. Reference: {ref}."}, status_code=500)
+
     @app.middleware("http")
     async def strip_api_prefix(request: Request, call_next):
         # the built UI calls /api/...; in development Vite and in Docker nginx do the same rewrite
         if request.scope["path"].startswith("/api/"):
             request.scope["path"] = request.scope["path"][4:]
-        if request.app.state.services.s.demo_mode and request.method not in ("GET", "HEAD", "OPTIONS"):
-            path = request.scope["path"]
+        path = request.scope["path"]
+        if path == "/private" and request.method == "POST":
+            # refused before the body is read, so a large upload is never written to disk
+            length = request.headers.get("content-length", "")
+            if not length.isdigit() or int(length) > MAX_BYTES + 4096:
+                return JSONResponse({"detail": "The file is larger than 1 MB. Try a smaller one."}, status_code=413)
+        if request.app.state.services.s.demo_mode and path == "/private" and request.method == "POST":
+            refusal = request.app.state.uploads.check(visitor_of(request))
+            if refusal:
+                return JSONResponse({"detail": refusal}, status_code=429)
+        elif (request.app.state.services.s.demo_mode and request.method not in ("GET", "HEAD", "OPTIONS")
+                and not (path == "/private" and request.method == "DELETE")):
             if request.method != "POST" or not ALLOWED_POSTS.match(path):
                 return JSONResponse({"detail": READ_ONLY}, status_code=403)
             # a summary already made costs nothing to repeat
             if path not in request.app.state.summaries:
                 # behind a host's proxy the visitor's address is in X-Forwarded-For; it can be
                 # faked, so the daily limit for everyone is the real protection
-                forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-                visitor = forwarded or (request.client.host if request.client else "unknown")
-                refusal = request.app.state.limiter.check(visitor)
+                refusal = request.app.state.limiter.check(visitor_of(request))
                 if refusal:
                     return JSONResponse({"detail": refusal}, status_code=429)
         return await call_next(request)
@@ -144,6 +168,40 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
             raise HTTPException(404, "No such answer.")
         db.insert("feedback", {"run_id": body.trace_id, "rating": body.rating, "comment": body.comment})
         return {"ok": True}
+
+    def private_document(request: Request, token: str):
+        document = request.app.state.private.get(token)
+        if not document:
+            raise HTTPException(410, "Your file is no longer on the server. Upload it again.")
+        return document
+
+    @app.post("/private", status_code=201)
+    def private_upload(request: Request, file: UploadFile = File(...), x_session: str = Header("")):
+        try:
+            token, document = request.app.state.private.add(
+                file.filename or "upload", file.file.read(MAX_BYTES + 1), replace=x_session)
+        except IngestError as exc:
+            raise HTTPException(422, str(exc))
+        return {"session": token} | document.info()
+
+    @app.get("/private")
+    def private_status(request: Request, x_session: str = Header("")):
+        return private_document(request, x_session).info()
+
+    @app.delete("/private", status_code=204)
+    def private_remove(request: Request, x_session: str = Header("")):
+        request.app.state.private.remove(x_session)
+
+    @app.post("/private/ask")
+    def private_ask(body: Ask, request: Request, x_session: str = Header("")):
+        document = private_document(request, x_session)
+        try:
+            out = request.app.state.private.ask(document, body.question)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        return {"answer": out["answer"], "found": out["found"], "latency_ms": out["latency_ms"],
+                "citations": [public_chunk(c) for c in out["citations"]],
+                "questions_left": document.questions_left}
 
     @app.get("/traces/{trace_id}")
     def trace(trace_id: str, request: Request):
