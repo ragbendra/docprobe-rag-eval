@@ -9,5 +9,6 @@ import '@fontsource/source-code-pro/600.css';
 import '@fontsource/source-code-pro/700.css';
 import './index.css';
 import App from './App.jsx';
+import { ErrorBoundary } from './fault.jsx';
 
-createRoot(document.getElementById('root')).render(<HashRouter><App /></HashRouter>);
+createRoot(document.getElementById('root')).render(<HashRouter><ErrorBoundary><App /></ErrorBoundary></HashRouter>);
