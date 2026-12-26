@@ -17,7 +17,7 @@ export default function App() {
   const c = config.data;
   const subject = {
     name: c ? `docprobe · ${c.retrieval} · ${c.prompt}` : 'connecting…',
-    detail: `${docs.data?.length ?? 0} docs · ${cases.data?.length ?? 0} cases`,
+    detail: `${docs.data?.length ?? 0} docs · ${cases.data?.length ?? 0} cases${c?.demo ? ' · read-only demo' : ''}`,
   };
 
   useEffect(() => { window.scrollTo(0, 0); docs.reload(); cases.reload(); }, [pathname]);

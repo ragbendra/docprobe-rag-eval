@@ -41,6 +41,9 @@ class Settings:
     chunk_overlap: int = field(default_factory=lambda: int(_env("CHUNK_OVERLAP", "120")))
     data_dir: str = field(default_factory=lambda: _env("DATA_DIR", "data"))
     seed_demo: bool = field(default_factory=lambda: _env("SEED_DEMO", "false").lower() == "true")
+    demo_mode: bool = field(default_factory=lambda: _env("DEMO_MODE", "false").lower() == "true")
+    demo_per_minute: int = field(default_factory=lambda: int(_env("DEMO_PER_MINUTE", "10")))
+    demo_per_day: int = field(default_factory=lambda: int(_env("DEMO_PER_DAY", "200")))
     top_k: int = 5
     max_tool_calls: int = 4
     max_upload_bytes: int = 10 * 1024 * 1024

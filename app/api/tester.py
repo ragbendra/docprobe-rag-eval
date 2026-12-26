@@ -60,7 +60,7 @@ def config(request: Request):
     s = request.app.state.services.s
     return {"target_url": default_target(), "model": s.model_name, "offline": s.llm_mode == "fake",
             "embedder": s.embedder, "retrieval": s.retrieval_mode, "prompt": s.prompt_version,
-            "types": TYPES, "labels": LABELS}
+            "demo": s.demo_mode, "types": TYPES, "labels": LABELS}
 
 
 @router.get("/cases")

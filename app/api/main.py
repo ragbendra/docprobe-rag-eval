@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from app.api.tester import router as tester_router
 from app.config import Settings, load_dotenv
+from app.demo import ALLOWED_POSTS, READ_ONLY, RateLimiter, load_snapshot
 from app.ingest.parse import IngestError
 from app.ingest.service import DuplicateError
 from app.llm.client import LLMError
@@ -41,13 +42,18 @@ def seed(services: Services) -> None:
     # a run left "running" by a killed server can never finish
     db.execute("UPDATE eval_runs SET status='failed', error='The server restarted.' WHERE status='running'")
     load_dataset(db)
+    if services.s.demo_mode:
+        load_snapshot(db)
 
 
 def create_app(settings: Settings | None = None, services: Services | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.services = services or Services(settings)
-        if app.state.services.s.seed_demo:
+        s = app.state.services.s
+        app.state.limiter = RateLimiter(s.demo_per_minute, s.demo_per_day)
+        app.state.summaries = {}
+        if s.seed_demo:
             seed(app.state.services)
         yield
 
@@ -60,6 +66,19 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
         # the built UI calls /api/...; in development Vite and in Docker nginx do the same rewrite
         if request.scope["path"].startswith("/api/"):
             request.scope["path"] = request.scope["path"][4:]
+        if request.app.state.services.s.demo_mode and request.method not in ("GET", "HEAD", "OPTIONS"):
+            path = request.scope["path"]
+            if request.method != "POST" or not ALLOWED_POSTS.match(path):
+                return JSONResponse({"detail": READ_ONLY}, status_code=403)
+            # a summary already made costs nothing to repeat
+            if path not in request.app.state.summaries:
+                # behind a host's proxy the visitor's address is in X-Forwarded-For; it can be
+                # faked, so the daily limit for everyone is the real protection
+                forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+                visitor = forwarded or (request.client.host if request.client else "unknown")
+                refusal = request.app.state.limiter.check(visitor)
+                if refusal:
+                    return JSONResponse({"detail": refusal}, status_code=429)
         return await call_next(request)
 
     def svc(request: Request) -> Services:
@@ -94,9 +113,14 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
 
     @app.post("/documents/{doc_id}/summary")
     def summary(doc_id: str, request: Request):
+        key = f"/documents/{doc_id}/summary"
+        if key in request.app.state.summaries:
+            return request.app.state.summaries[key]
         out = svc(request).summary(doc_id)
         if out is None:
             raise HTTPException(404, "No such document.")
+        if svc(request).s.demo_mode:
+            request.app.state.summaries[key] = out
         return out
 
     @app.post("/ask")
