@@ -1,0 +1,12 @@
+# Render blueprint. In the Render dashboard: New > Blueprint, then pick this repository.
+services:
+  - type: web
+    name: docprobe
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DEMO_MODE
+        value: "true"
+      - key: LLM_MODE
+        value: fake
