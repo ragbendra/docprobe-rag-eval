@@ -1,0 +1,34 @@
+[
+  {
+    "chunk_size": 400,
+    "mode": "bm25",
+    "cases": 19,
+    "recall_at_5": 0.842,
+    "mrr": 0.721,
+    "misses": [
+      "DS-007",
+      "DS-023",
+      "DS-035"
+    ]
+  },
+  {
+    "chunk_size": 800,
+    "mode": "bm25",
+    "cases": 19,
+    "recall_at_5": 0.947,
+    "mrr": 0.868,
+    "misses": [
+      "DS-035"
+    ]
+  },
+  {
+    "chunk_size": 1200,
+    "mode": "bm25",
+    "cases": 19,
+    "recall_at_5": 0.947,
+    "mrr": 0.846,
+    "misses": [
+      "DS-035"
+    ]
+  }
+]
