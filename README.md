@@ -7,6 +7,8 @@ DocProbe has two parts:
 1. **A document bot.** Upload PDF, DOCX or TXT files, ask a question, and get an answer with the passages it came from. If the files do not contain the answer, it should say so.
 2. **A tester.** It asks the bot hard questions, marks each answer as pass or fail, says why it failed, and compares two versions of the bot.
 
+**Live demo:** <https://docprobe-jen3.onrender.com>
+
 ![Overview screen](assets/screenshots/overview.png)
 
 > **About the numbers in these screenshots:** they come from the offline stand-in, a simple word-matching program used instead of a language model. They show how the app works. They do **not** show how good a real model is.
@@ -50,7 +52,7 @@ Asking a few questions by hand rarely finds these problems, and does not show wh
 | Answer quality with a real model | **Not measured yet** (needs an API key) |
 | Local embedding model (sentence-transformers) | Code written, never run |
 | Docker | Config is valid; images never built or started |
-| Online demo | None yet |
+| Online demo | <https://docprobe-jen3.onrender.com> |
 
 ## Screens
 
